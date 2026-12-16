@@ -1,0 +1,52 @@
+name: Auto PR (test -> release) & Notify Webex
+
+on:
+  push:
+    branches:
+      - test
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  create-pr-and-notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create or check Pull Request
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          EXISTING_PR=$(gh pr list --base release --head test --state open --json url --jq '.[0].url')
+
+          if [ -n "$EXISTING_PR" ]; then
+            echo "PR already exists: $EXISTING_PR"
+            echo "pr_url=$EXISTING_PR" >> $GITHUB_OUTPUT
+            echo "pr_status=Updated existing Pull Request" >> $GITHUB_OUTPUT
+          else
+            NEW_PR=$(gh pr create \
+              --base release \
+              --head test \
+              --title "Release: Merge changes from test to release" \
+              --body "Automated Pull Request triggered by new commits on \`test\` (commit ${{ github.sha }}).")
+            echo "Created PR: $NEW_PR"
+            echo "pr_url=$NEW_PR" >> $GITHUB_OUTPUT
+            echo "pr_status=New Pull Request created" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Send Notification to Webex
+        if: success()
+        env:
+          WEBHOOK_URL: ${{ secrets.WEBEX_WEBHOOK_URL }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+          PR_STATUS: ${{ steps.pr.outputs.pr_status }}
+        run: |
+          curl -X POST -H "Content-Type: application/json" -d '{
+            "markdown": "🚀 **'"$PR_STATUS"'**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** `test` → `release`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [Review Pull Request]('"$PR_URL"')"
+          }' "$WEBHOOK_URL"
