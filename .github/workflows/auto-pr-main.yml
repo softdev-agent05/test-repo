@@ -1,0 +1,62 @@
+name: Auto PR & Merge (release -> main) & Notify Webex
+
+on:
+  push:
+    branches:
+      - 'release'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  create-and-merge-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Create (or find) Pull Request and Auto-Merge
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_URL=$(gh pr list --base main --head release --state open --json url --jq '.[0].url')
+
+          if [ -z "$PR_URL" ]; then
+            PR_URL=$(gh pr create \
+              --base main \
+              --head release \
+              --title "Release: Merge release into main" \
+              --body "Automated Production Pull Request triggered by new commits on \`release\` (commit ${{ github.sha }}).")
+            echo "Created PR: $PR_URL"
+          else
+            echo "Found existing PR: $PR_URL"
+          fi
+
+          # Attempt immediate merge (--merge, --squash, or --rebase)
+          if gh pr merge "$PR_URL" --merge --auto; then
+            echo "pr_status=Merged (or queued for auto-merge) into main" >> $GITHUB_OUTPUT
+          else
+            echo "pr_status=PR opened, but auto-merge failed (check conflicts or branch protection)" >> $GITHUB_OUTPUT
+          fi
+
+          echo "pr_url=$PR_URL" >> $GITHUB_OUTPUT
+
+      - name: Send Notification to Webex Bot
+        if: always()
+        env:
+          BOT_TOKEN: ${{ secrets.WEBEX_BOT_TOKEN }}
+          ROOM_ID: ${{ secrets.WEBEX_ROOM_ID }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+          PR_STATUS: ${{ steps.pr.outputs.pr_status }}
+        run: |
+          curl -X POST "https://webexapis.com/v1/messages" \
+            -H "Authorization: Bearer $BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "roomId": "'"$ROOM_ID"'",
+              "markdown": "🚢 **'"$PR_STATUS"'**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** `release` → `main`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [View Pull Request]('"$PR_URL"')"
+            }'
