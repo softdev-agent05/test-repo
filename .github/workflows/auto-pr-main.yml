@@ -3,7 +3,7 @@ name: Auto PR & Merge (release -> main) & Notify Webex
 on:
   push:
     branches:
-      - 'release'
+      - release
 
 permissions:
   contents: write
@@ -30,17 +30,16 @@ jobs:
               --base main \
               --head release \
               --title "Release: Merge release into main" \
-              --body "Automated Production Pull Request triggered by new commits on \`release\` (commit ${{ github.sha }}).")
+              --body "Automated Pull Request triggered by new commits on \`release\` (commit ${{ github.sha }}).")
             echo "Created PR: $PR_URL"
           else
             echo "Found existing PR: $PR_URL"
           fi
 
-          # Attempt immediate merge (--merge, --squash, or --rebase)
           if gh pr merge "$PR_URL" --merge --auto; then
             echo "pr_status=Merged (or queued for auto-merge) into main" >> $GITHUB_OUTPUT
           else
-            echo "pr_status=PR opened, but auto-merge failed (check conflicts or branch protection)" >> $GITHUB_OUTPUT
+            echo "pr_status=PR opened, but auto-merge failed" >> $GITHUB_OUTPUT
           fi
 
           echo "pr_url=$PR_URL" >> $GITHUB_OUTPUT
