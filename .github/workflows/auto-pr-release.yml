@@ -40,13 +40,18 @@ jobs:
             echo "pr_status=New Pull Request created" >> $GITHUB_OUTPUT
           fi
 
-      - name: Send Notification to Webex
+      - name: Send Notification to Webex Bot
         if: success()
         env:
-          WEBHOOK_URL: ${{ secrets.WEBEX_WEBHOOK_URL }}
+          BOT_TOKEN: ${{ secrets.WEBEX_BOT_TOKEN }}
+          ROOM_ID: ${{ secrets.WEBEX_ROOM_ID }}
           PR_URL: ${{ steps.pr.outputs.pr_url }}
           PR_STATUS: ${{ steps.pr.outputs.pr_status }}
         run: |
-          curl -X POST -H "Content-Type: application/json" -d '{
-            "markdown": "🚀 **'"$PR_STATUS"'**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** `test` → `release`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [Review Pull Request]('"$PR_URL"')"
-          }' "$WEBHOOK_URL"
+          curl -X POST "https://webexapis.com/v1/messages" \
+            -H "Authorization: Bearer $BOT_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d '{
+              "roomId": "'"$ROOM_ID"'",
+              "markdown": "🚀 **'"$PR_STATUS"'**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** `test` → `release`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [Review Pull Request]('"$PR_URL"')"
+            }'
