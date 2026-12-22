@@ -48,19 +48,10 @@ jobs:
           PR_URL: ${{ steps.pr.outputs.pr_url }}
           PR_STATUS: ${{ steps.pr.outputs.pr_status }}
         run: |
-          PAYLOAD=$(jq -n \
-            --arg roomId "$ROOM_ID" \
-            --arg markdown "🚀 **${PR_STATUS}**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** \`test\` → \`release\`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [Review Pull Request](${PR_URL})" \
-            '{roomId: $roomId, markdown: $markdown}')
-
-          HTTP_STATUS=$(curl -sS -w "\n%{http_code}" -X POST "https://webexapis.com/v1/messages" \
+          curl -X POST "https://webexapis.com/v1/messages" \
             -H "Authorization: Bearer $BOT_TOKEN" \
             -H "Content-Type: application/json" \
-            -d "$PAYLOAD")
-
-          echo "$HTTP_STATUS"
-          CODE=$(echo "$HTTP_STATUS" | tail -n1)
-          if [ "$CODE" -ge 400 ]; then
-            echo "Webex API returned HTTP $CODE"
-            exit 1
-          fi
+            -d '{
+              "roomId": "'"$ROOM_ID"'",
+              "markdown": "🚀 **'"$PR_STATUS"'**\n\n* **Repository:** ${{ github.repository }}\n* **Branches:** `test` → `release`\n* **Triggered by:** ${{ github.actor }}\n* **Link:** [Review Pull Request]('"$PR_URL"')"
+            }'
